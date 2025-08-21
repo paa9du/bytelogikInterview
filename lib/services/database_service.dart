@@ -1,14 +1,31 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import '../models/user_model.dart';
 
 class DatabaseService {
   static final DatabaseService instance = DatabaseService._init();
+
+  // Mobile only
   static Database? _database;
 
-  DatabaseService._init();
+  // Web only
+  late final Box _box;
 
+  DatabaseService._init() {
+    if (kIsWeb) {
+      // Web: Hive box
+      _box = Hive.box('users');
+    }
+  }
+
+  /// MOBILE: Get sqflite database
   Future<Database> get database async {
+    if (kIsWeb) {
+      throw Exception("sqflite not supported on web");
+    }
+
     if (_database != null) return _database!;
     _database = await _initDB('users.db');
     return _database!;
@@ -35,29 +52,55 @@ class DatabaseService {
     ''');
   }
 
+  /// CREATE USER
   Future<User> createUser(User user) async {
-    final db = await instance.database;
-    await db.insert('users', user.toMap());
-    return user;
-  }
-
-  Future<User?> getUser(String username) async {
-    final db = await instance.database;
-    final maps = await db.query(
-      'users',
-      where: 'username = ?',
-      whereArgs: [username],
-    );
-
-    if (maps.isNotEmpty) {
-      return User.fromMap(maps.first);
+    if (kIsWeb) {
+      // WEB: Hive
+      await _box.put(user.id, user.toMap());
+      return user;
     } else {
-      return null;
+      // MOBILE: sqflite
+      final db = await database;
+      await db.insert('users', user.toMap());
+      return user;
     }
   }
 
+  /// GET USER BY USERNAME
+  Future<User?> getUser(String username) async {
+    if (kIsWeb) {
+      // WEB: Hive
+      final userMap = _box.toMap().values.firstWhere(
+            (u) => (u as Map)['username'] == username,
+        orElse: () => null,
+      );
+
+      if (userMap != null) {
+        return User.fromMap(Map<String, dynamic>.from(userMap));
+      } else {
+        return null;
+      }
+    } else {
+      // MOBILE: sqflite
+      final db = await database;
+      final maps = await db.query(
+        'users',
+        where: 'username = ?',
+        whereArgs: [username],
+      );
+      if (maps.isNotEmpty) {
+        return User.fromMap(maps.first);
+      } else {
+        return null;
+      }
+    }
+  }
+
+  /// CLOSE DATABASE
   Future close() async {
-    final db = await instance.database;
-    db.close();
+    if (!kIsWeb) {
+      final db = await database;
+      db.close();
+    }
   }
 }

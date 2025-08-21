@@ -1,10 +1,21 @@
 import 'package:bytelogikinterview/screens/auth/home_screen.dart';
 import 'package:bytelogikinterview/screens/auth/login_screen.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive/hive.dart';
+import 'package:hive_flutter/adapters.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Web: Initialize Hive
+  if (kIsWeb) {
+    await Hive.initFlutter();
+    await Hive.openBox('users');
+  }
+
   runApp(const ProviderScope(child: MyApp()));
 }
 
